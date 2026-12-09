@@ -1,82 +1,58 @@
-# inference_engine.py
-
-import sys
-import arabic_reshaper
-from bidi.algorithm import get_display
 
 from knowledge_base import get_all_rules
 
-sys.stdout.reconfigure(encoding="utf-8")
 
-
-def print_arabic(text):
-    reshaped_text = arabic_reshaper.reshape(str(text))
-    bidi_text = get_display(reshaped_text)
-    print(bidi_text)
-
-
-def diagnose(selected_symptoms):
+def diagnose_all(selected_symptoms):
 
     rules = get_all_rules()
+    selected = set(selected_symptoms)
 
-    best_rule = None
-    best_score = 0
+    results = []
 
     for rule in rules:
 
         rule_symptoms = set(rule["symptoms"])
-        selected = set(selected_symptoms)
+        matched = rule_symptoms.intersection(selected)
 
-        score = len(rule_symptoms.intersection(selected))
+        if not matched:
+            continue
 
-        if score > best_score:
-            best_score = score
-            best_rule = rule
+        score = len(matched)
+        percentage = (score / len(rule_symptoms)) * 100
 
-    if best_rule is not None:
+        results.append({
+            "diagnosis": rule["fault"],
+            "cause": rule["cause"],
+            "solution": rule["solution"],
+            "severity": rule["severity"],
+            "symptoms": rule["symptoms"],
+            "matched": sorted(matched),
+            "score": score,
+            "percentage": round(percentage, 1)
+        })
 
-        result = {
-            "diagnosis": best_rule["fault"],
-            "cause": best_rule["cause"],
-            "solution": best_rule["solution"],
-            "severity": best_rule["severity"],
-            "symptoms": best_rule["symptoms"]
-        }
+    results.sort(
+        key=lambda x: (x["percentage"], x["score"]),
+        reverse=True
+    )
 
-        return result, best_score
+    return results[:3]
 
-    result = {
+
+def diagnose(selected_symptoms):
+
+    results = diagnose_all(selected_symptoms)
+
+    if results:
+        return results[0], results[0]["score"]
+
+    return {
         "diagnosis": "لم يتم العثور على تشخيص مطابق",
         "cause": "السبب غير محدد",
         "solution": "يرجى اختيار أعراض أخرى أو استشارة فني متخصص",
         "severity": "غير محددة",
-        "symptoms": []
-    }
+        "symptoms": [],
+        "matched": [],
+        "percentage": 0
+    }, 0
 
-    return result, 0
-
-
-if __name__ == "__main__":
-
-    print("=" * 40)
-    print("AutoDoctor - Inference Engine")
-    print("=" * 40)
-
-    test_symptoms = [
-        "المحرك لا يعمل",
-        "صوت تكتكة عند التشغيل"
-    ]
-
-    result, score = diagnose(test_symptoms)
-
-    print_arabic("الأعراض المختارة:")
-    for symptom in test_symptoms:
-        print_arabic(symptom)
-
-    print_arabic("التشخيص: " + result["diagnosis"])
-    print_arabic("السبب: " + result["cause"])
-    print_arabic("الحل: " + result["solution"])
-    print_arabic("درجة الخطورة: " + result["severity"])
-    print_arabic("درجة التطابق: " + str(score))
-
-    print("=" * 40)
