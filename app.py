@@ -1,176 +1,437 @@
+
 import streamlit as st
-import sqlite3
 from datetime import datetime
 
-DB_NAME = "autodoctor.db"
+from knowledge_base import get_all_rules, get_all_symptoms
+from inference_engine import diagnose
+from database import init_db, save_diagnosis, get_history
 
-# قاعدة المعرفة: أعراض السيارة، السبب المحتمل، والحل المقترح
-RULES = [
-    {
-        "symptoms": ["المحرك لا يعمل", "صوت تكتكة عند التشغيل"],
-        "diagnosis": "ضعف أو نفاد البطارية",
-        "solution": "افحص البطارية والأقطاب، ثم اشحنها أو استبدلها عند الحاجة.",
-        "severity": "متوسطة",
-    },
-    {
-        "symptoms": ["المحرك لا يعمل", "الإضاءة ضعيفة"],
-        "diagnosis": "البطارية ضعيفة",
-        "solution": "اختبر جهد البطارية وتأكد من سلامة التوصيلات.",
-        "severity": "متوسطة",
-    },
-    {
-        "symptoms": ["ارتفاع درجة حرارة المحرك", "نقص سائل التبريد"],
-        "diagnosis": "مشكلة في نظام التبريد أو وجود تسريب",
-        "solution": "افحص مستوى سائل التبريد والخراطيم والرادياتير. لا تفتح غطاء الردياتير والمحرك ساخن.",
-        "severity": "مرتفعة",
-    },
-    {
-        "symptoms": ["دخان أسود من العادم", "زيادة استهلاك الوقود"],
-        "diagnosis": "احتراق غير كامل أو خلل في خليط الوقود والهواء",
-        "solution": "افحص فلتر الهواء والحساسات ونظام حقن الوقود لدى فني مختص.",
-        "severity": "متوسطة",
-    },
-    {
-        "symptoms": ["اهتزاز المحرك", "تقطيع أثناء القيادة"],
-        "diagnosis": "احتمال خلل في شمعات الإشعال أو نظام الوقود",
-        "solution": "افحص شمعات الإشعال وملفاتها ونظام الوقود.",
-        "severity": "متوسطة",
-    },
-    {
-        "symptoms": ["صوت صفير عند الفرملة", "ضعف الفرامل"],
-        "diagnosis": "تآكل تيل الفرامل أو مشكلة في نظام الفرامل",
-        "solution": "أوقف استخدام السيارة إذا كان أداء الفرامل ضعيفًا، وافحصها فورًا لدى مختص.",
-        "severity": "مرتفعة",
-    },
-    {
-        "symptoms": ["صعوبة تغيير السرعات", "صوت غير طبيعي من ناقل الحركة"],
-        "diagnosis": "احتمال مشكلة في ناقل الحركة أو زيت الفتيس",
-        "solution": "افحص مستوى وحالة زيت ناقل الحركة واستشر فنيًا متخصصًا.",
-        "severity": "مرتفعة",
-    },
-    {
-        "symptoms": ["ضعف التكييف", "هواء غير بارد"],
-        "diagnosis": "احتمال نقص غاز التبريد أو خلل في نظام التكييف",
-        "solution": "افحص النظام لدى فني تكييف سيارات.",
-        "severity": "منخفضة",
-    },
-]
 
-ALL_SYMPTOMS = sorted({symptom for rule in RULES for symptom in rule["symptoms"]})
+# =====================================
+# 1. إعدادات التطبيق
+# =====================================
 
-def init_db():
-    with sqlite3.connect(DB_NAME) as conn:
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS diagnoses (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                car_make TEXT,
-                car_model TEXT,
-                car_year TEXT,
-                symptoms TEXT,
-                diagnosis TEXT,
-                solution TEXT,
-                severity TEXT,
-                created_at TEXT
-            )
-        """)
+st.set_page_config(
+    page_title="AutoDoctor | تشخيص أعطال السيارات",
+    page_icon="🚗",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 
-def diagnose(selected_symptoms):
-    best_rule = None
-    best_score = 0
-    for rule in RULES:
-        score = len(set(selected_symptoms) & set(rule["symptoms"]))
-        if score > best_score:
-            best_score = score
-            best_rule = rule
-    if best_rule:
-        return best_rule, best_score
-    return {
-        "diagnosis": "لم يتم العثور على تشخيص مطابق في قاعدة المعرفة",
-        "solution": "جرّب اختيار أعراض أخرى أو استشر فني صيانة متخصص.",
-        "severity": "غير محددة",
-        "symptoms": [],
-    }, 0
-
-def save_diagnosis(car_make, car_model, car_year, symptoms, result):
-    with sqlite3.connect(DB_NAME) as conn:
-        conn.execute("""
-            INSERT INTO diagnoses
-            (car_make, car_model, car_year, symptoms, diagnosis, solution, severity, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """, (
-            car_make, car_model, car_year, "، ".join(symptoms),
-            result["diagnosis"], result["solution"], result["severity"],
-            datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        ))
-
-def get_history():
-    with sqlite3.connect(DB_NAME) as conn:
-        return conn.execute("""
-            SELECT id, car_make, car_model, car_year, symptoms, diagnosis, severity, created_at
-            FROM diagnoses ORDER BY id DESC LIMIT 100
-        """).fetchall()
-
-# واجهة التطبيق
-st.set_page_config(page_title="AutoDoctor", page_icon="🚗", layout="wide")
+APP_URL = "https://autodoctor-aok4rjjg3eefdnqvftnhag.streamlit.app/"
 
 init_db()
 
-st.title("🚗 AutoDoctor")
-st.subheader("النظام الخبير لتشخيص أعطال السيارات")
-st.write("اختار أعراض السيارة للحصول على تشخيص مبدئي من قاعدة المعرفة.")
+# =====================================
+# 2. التصميم والألوان
+# =====================================
 
-with st.form("diagnosis_form"):
-    col1, col2, col3 = st.columns(3)
-    with col1:
-        car_make = st.text_input("الشركة المصنعة", placeholder="مثال: Toyota")
-    with col2:
-        car_model = st.text_input("موديل السيارة", placeholder="مثال: Corolla")
-    with col3:
-        car_year = st.text_input("سنة الصنع", placeholder="مثال: 2018")
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap');
 
-    selected_symptoms = st.multiselect(
-        "اختار الأعراض الظاهرة على السيارة",
-        options=ALL_SYMPTOMS,
-        help="يمكن اختيار أكثر من عرض."
-    )
-    submitted = st.form_submit_button("🔍 تشخيص العطل", use_container_width=True)
+html, body, [class*="css"], [data-testid="stAppViewContainer"] {
+    font-family: 'Cairo', sans-serif;
+}
 
-if submitted:
-    if not selected_symptoms:
-        st.warning("من فضلك اختار عرضًا واحدًا على الأقل.")
-    else:
-        result, score = diagnose(selected_symptoms)
-        save_diagnosis(car_make, car_model, car_year, selected_symptoms, result)
+.stApp {
+    background: linear-gradient(135deg, #08111f 0%, #101d30 55%, #0b1726 100%);
+    color: #f1f5f9;
+}
+
+[data-testid="stHeader"] {
+    background: rgba(8, 17, 31, 0.9);
+}
+
+[data-testid="stSidebar"] {
+    background: #101d30;
+    border-right: 1px solid #26384c;
+}
+
+h1, h2, h3, p, label {
+    color: #f1f5f9 !important;
+}
+
+.hero {
+    background: linear-gradient(120deg, #102d42, #123e50);
+    border: 1px solid #1c6874;
+    border-radius: 22px;
+    padding: 30px;
+    margin: 10px 0 25px 0;
+    text-align: right;
+}
+
+.hero-title {
+    font-size: 38px;
+    font-weight: 800;
+    color: #55e6d0;
+    margin-bottom: 8px;
+}
+
+.hero-subtitle {
+    font-size: 17px;
+    color: #d1e5ee;
+}
+
+.info-card {
+    background: #142438;
+    border: 1px solid #29445b;
+    border-radius: 16px;
+    padding: 20px;
+    text-align: right;
+    min-height: 110px;
+}
+
+.info-number {
+    color: #55e6d0;
+    font-size: 27px;
+    font-weight: 800;
+}
+
+.info-label {
+    color: #cbd5e1;
+    font-size: 14px;
+}
+
+.result-card {
+    background: #142c3c;
+    border: 1px solid #247b80;
+    border-radius: 18px;
+    padding: 24px;
+    margin-top: 15px;
+    text-align: right;
+}
+
+.stButton > button,
+.stFormSubmitButton > button,
+.stLinkButton > a {
+    background: linear-gradient(90deg, #0e9f9a, #25c6b2);
+    color: #061722 !important;
+    border: none;
+    border-radius: 12px;
+    font-weight: 800;
+    min-height: 45px;
+}
+
+.stButton > button:hover,
+.stFormSubmitButton > button:hover {
+    background: #55e6d0;
+    color: #061722 !important;
+    border: none;
+}
+
+div[data-baseweb="select"] > div,
+div[data-baseweb="input"] > div {
+    background: #172b40;
+    border-color: #35516a;
+}
+
+[data-testid="stMetric"] {
+    background: #142438;
+    border: 1px solid #29445b;
+    padding: 15px;
+    border-radius: 14px;
+}
+
+hr {
+    border-color: #29445b;
+}
+
+footer {
+    visibility: hidden;
+}
+</style>
+""", unsafe_allow_html=True)
+
+
+# =====================================
+# 3. القائمة الجانبية
+# =====================================
+
+with st.sidebar:
+    st.markdown("## 🚗 AutoDoctor")
+    st.caption("نظام خبير لتشخيص أعطال السيارات")
+
+    st.divider()
+
+    st.markdown("### 🧭 القائمة الرئيسية")
+    st.write("🔍 تشخيص الأعطال")
+    st.write("📋 سجل التشخيصات")
+    st.write("⚙️ قاعدة المعرفة")
+
+    st.divider()
+
+    st.markdown("### 🌐 رابط التطبيق")
+    st.link_button("افتح AutoDoctor", APP_URL, use_container_width=True)
+
+    st.caption("الإصدار 2.0")
+
+
+# =====================================
+# 4. الصفحة الرئيسية
+# =====================================
+
+st.markdown("""
+<div class="hero">
+    <div class="hero-title">🚗 AutoDoctor</div>
+    <div class="hero-subtitle">
+        مرحباً بك في نظام التشخيص الذكي لأعطال السيارات
+    </div>
+    <p style="color:#b8d7e2;">
+        اختر الأعراض الظاهرة على سيارتك للحصول على تشخيص مبدئي
+        والحل المقترح ودرجة الخطورة.
+    </p>
+</div>
+""", unsafe_allow_html=True)
+
+
+# =====================================
+# 5. إحصائيات النظام
+# =====================================
+
+history = get_history()
+rules = get_all_rules()
+symptoms = get_all_symptoms()
+
+total_diagnoses = len(history)
+
+col1, col2, col3 = st.columns(3)
+
+with col1:
+    st.metric("📚 قواعد الأعطال", len(rules))
+
+with col2:
+    st.metric("🔎 الأعراض المتاحة", len(symptoms))
+
+with col3:
+    st.metric("📋 التشخيصات المحفوظة", total_diagnoses)
+
+
+st.divider()
+
+
+# =====================================
+# 6. تبويبات التطبيق
+# =====================================
+
+tab1, tab2, tab3 = st.tabs([
+    "🔍 تشخيص عطل جديد",
+    "📋 سجل التشخيصات",
+    "⚙️ قاعدة المعرفة"
+])
+
+
+# =====================================
+# 7. تشخيص عطل جديد
+# =====================================
+
+with tab1:
+
+    st.subheader("🔍 تشخيص أعطال السيارة")
+
+    st.write("أدخل بيانات السيارة وحدد الأعراض التي تلاحظها.")
+
+    with st.form("diagnosis_form"):
+
+        col1, col2, col3 = st.columns(3)
+
+        with col1:
+            car_make = st.text_input(
+                "الشركة المصنعة",
+                placeholder="مثال: Toyota"
+            )
+
+        with col2:
+            car_model = st.text_input(
+                "موديل السيارة",
+                placeholder="مثال: Corolla"
+            )
+
+        with col3:
+            car_year = st.text_input(
+                "سنة الصنع",
+                placeholder="مثال: 2020"
+            )
+
+        st.markdown("### 🚨 اختر الأعراض")
+
+        selected_symptoms = st.multiselect(
+            "ما الأعراض التي تظهر على السيارة؟",
+            options=symptoms,
+            help="يمكنك اختيار أكثر من عرض."
+        )
+
+        submitted = st.form_submit_button(
+            "🔍 ابدأ التشخيص",
+            use_container_width=True
+        )
+
+    if submitted:
+
+        if not selected_symptoms:
+            st.warning("من فضلك اختر عرضاً واحداً على الأقل.")
+
+        else:
+            result, score = diagnose(selected_symptoms)
+
+            save_diagnosis(
+                car_make,
+                car_model,
+                car_year,
+                selected_symptoms,
+                result
+            )
+
+            st.session_state["last_result"] = {
+                "result": result,
+                "score": score,
+                "selected": selected_symptoms,
+                "car_make": car_make,
+                "car_model": car_model
+            }
+
+            st.success("تم إجراء التشخيص وحفظ النتيجة بنجاح.")
+
+    # عرض آخر نتيجة
+    if "last_result" in st.session_state:
+
+        data = st.session_state["last_result"]
+        result = data["result"]
+        score = data["score"]
 
         st.divider()
         st.subheader("📋 نتيجة التشخيص")
-        st.metric("العطل المحتمل", result["diagnosis"])
-        st.write("**الحل المقترح:**", result["solution"])
-        st.write("**درجة الخطورة:**", result["severity"])
-        st.caption(f"تطابق الأعراض مع قاعدة المعرفة: {score} عرض/أعراض.")
+
+        st.markdown(
+            f"""
+            <div class="result-card">
+                <h2 style="color:#55e6d0;">
+                    🔧 {result['diagnosis']}
+                </h2>
+                <p><b>🚘 السيارة:</b>
+                {data['car_make']} {data['car_model']}</p>
+                <p><b>🧠 السبب المحتمل:</b>
+                {result.get('cause', 'غير محدد')}</p>
+                <p><b>🛠️ الحل المقترح:</b>
+                {result['solution']}</p>
+                <p><b>⚠️ درجة الخطورة:</b>
+                {result['severity']}</p>
+                <p><b>🎯 عدد الأعراض المتطابقة:</b> {score}</p>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+        matched = [
+            symptom for symptom in data["selected"]
+            if symptom in result.get("symptoms", [])
+        ]
+
+        st.markdown("### الأعراض المتطابقة")
+
+        if matched:
+            for symptom in matched:
+                st.write(f"✅ {symptom}")
+        else:
+            st.info("لا توجد أعراض متطابقة مع القاعدة.")
 
         if result["severity"] == "مرتفعة":
-            st.error("تنبيه: قد تكون المشكلة خطيرة. يُفضّل إيقاف السيارة وفحصها لدى فني متخصص.")
-        else:
-            st.info("هذا تشخيص مبدئي تعليمي، وليس بديلًا عن فحص فني متخصص.")
+            st.error(
+                "⚠️ تحذير: درجة الخطورة مرتفعة. "
+                "أوقف السيارة إذا كان ذلك آمناً واستعن بفني متخصص."
+            )
+
+        elif result["severity"] == "متوسطة":
+            st.warning(
+                "يُنصح بفحص السيارة لدى فني متخصص."
+            )
+
+        elif result["severity"] == "منخفضة":
+            st.info(
+                "يُنصح بمتابعة الحالة وفحص السيارة عند الحاجة."
+            )
+
+        st.caption(
+            "هذا التشخيص مبدئي وتعليمي، ولا يغني عن الفحص الفني المتخصص."
+        )
+
+
+# =====================================
+# 8. سجل التشخيصات
+# =====================================
+
+with tab2:
+
+    st.subheader("📋 سجل التشخيصات السابقة")
+
+    history = get_history()
+
+    if history:
+
+        rows = []
+
+        for row in history:
+            rows.append({
+                "رقم": row[0],
+                "الشركة": row[1] or "-",
+                "الموديل": row[2] or "-",
+                "السنة": row[3] or "-",
+                "الأعراض": row[4],
+                "التشخيص": row[5],
+                "الخطورة": row[6],
+                "التاريخ": row[7]
+            })
+
+        st.dataframe(
+            rows,
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+        st.info("لا توجد تشخيصات محفوظة حتى الآن.")
+
+
+# =====================================
+# 9. قاعدة المعرفة
+# =====================================
+
+with tab3:
+
+    st.subheader("⚙️ قاعدة المعرفة")
+
+    st.write(
+        "تحتوي قاعدة المعرفة على مجموعة من القواعد "
+        "التي يستخدمها محرك الاستدلال لتحديد الأعطال المحتملة."
+    )
+
+    for index, rule in enumerate(rules, start=1):
+
+        with st.expander(
+            f"العطل {index}: {rule['fault']}"
+        ):
+
+            st.markdown("**الأعراض:**")
+
+            for symptom in rule["symptoms"]:
+                st.write(f"• {symptom}")
+
+            st.write("**السبب:**", rule["cause"])
+            st.write("**الحل:**", rule["solution"])
+            st.write("**الخطورة:**", rule["severity"])
+
+
+# =====================================
+# 10. تذييل الصفحة
+# =====================================
 
 st.divider()
-with st.expander("🗂️ سجل التشخيصات السابقة"):
-    history = get_history()
-    if history:
-        st.dataframe(
-            history,
-            use_container_width=True,
-            column_config={
-                "id": "رقم",
-                "car_make": "الشركة",
-                "car_model": "الموديل",
-                "car_year": "السنة",
-                "symptoms": "الأعراض",
-                "diagnosis": "التشخيص",
-                "severity": "الخطورة",
-                "created_at": "التاريخ",
-            }
-        )
-    else:
-        st.write("لا توجد تشخيصات محفوظة حتى الآن.")    
+
+st.markdown("""
+<div style="text-align:center; padding:20px; color:#9fb6c7;">
+    <h3 style="color:#55e6d0;">🚗 AutoDoctor</h3>
+    <p>نظام خبير لتشخيص أعطال السيارات</p>
+    <p>تم تطوير المشروع باستخدام Python و Streamlit</p>
+    <p>© 2026 AutoDoctor</p>
+</div>
+""", unsafe_allow_html=True)
