@@ -1,890 +1,214 @@
-
 import streamlit as st
 import pandas as pd
-import csv
-import io
-from datetime import datetime
+from datetime import date
 
-from knowledge_base import get_all_rules, get_all_symptoms
+from knowledge_base import get_all_symptoms
 from inference_engine import diagnose
 from database import init_db, save_diagnosis, get_history
 
-
 st.set_page_config(
-    page_title="AutoDoctor | Smart Car Diagnosis",
+    page_title="AutoDoctor Pro",
     page_icon="🚗",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
 init_db()
 
-APP_URL = "https://autodoctor-aok4rjjg3eefdnqvftnhag.streamlit.app/"
-rules = get_all_rules()
-symptoms = get_all_symptoms()
-
-# ---------------- DESIGN ----------------
-
+# ---------- Theme / RTL ----------
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap');
-
-:root {
-    --bg: #0b1220;
-    --panel: #121f33;
-    --panel2: #192b43;
-    --border: #263b55;
-    --teal: #20c7b5;
-    --white: #f4f7fb;
-    --muted: #a8b7ca;
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
+html, body, [class*="css"], [data-testid="stAppViewContainer"] {
+    font-family: 'Cairo', sans-serif;
 }
-
-html, body, [class*="css"] {
-    font-family: 'Cairo', sans-serif !important;
-}
-
 .stApp {
-    background: var(--bg);
-    color: var(--white);
+    background: radial-gradient(circle at 80% 0%, #07345a 0%, #06182f 38%, #020b18 100%);
+    color: #eaf6ff;
 }
-
-[data-testid="stHeader"] {
-    background: rgba(11,18,32,0.95);
-}
-
 [data-testid="stSidebar"] {
-    background: #101c2e;
-    border-right: 1px solid var(--border);
+    background: linear-gradient(180deg, #061b34, #03101f);
+    border-right: 1px solid #0b4264;
 }
-
-[data-testid="stSidebar"] * {
-    color: #eaf2fa !important;
-    font-family: 'Cairo', sans-serif !important;
-}
-
-h1, h2, h3, h4 {
-    color: #f7fbff !important;
-    font-weight: 800 !important;
-}
-
-p, span, label, li, small {
-    color: #dce6f2;
-}
-
-.stMarkdown, .stCaption {
-    color: #dce6f2 !important;
-}
-
-div[data-testid="stMetric"] {
-    background: linear-gradient(145deg, #192b43, #132238);
-    border: 1px solid #2b4561;
-    border-radius: 16px;
-    padding: 20px;
-    box-shadow: 0 5px 18px rgba(0,0,0,.18);
-}
-
-[data-testid="stMetricLabel"] {
-    color: #a8bfd3 !important;
-}
-
-[data-testid="stMetricValue"] {
-    color: #20c7b5 !important;
-    font-weight: 800;
-}
-
-.stTextInput label,
-.stSelectbox label,
-.stMultiSelect label,
-.stNumberInput label,
-.stRadio label {
-    color: #eaf2fa !important;
-    font-weight: 700 !important;
-}
-
-.stTextInput input,
-.stNumberInput input {
-    background: #f5f8fc !important;
-    color: #14243a !important;
-    border-radius: 10px !important;
-    border: 1px solid #cbd5e1 !important;
-}
-
-.stTextInput input::placeholder {
-    color: #64748b !important;
-}
-
-[data-baseweb="select"] > div {
-    background: #f5f8fc !important;
-    color: #14243a !important;
-    border-radius: 10px !important;
-}
-
-[data-baseweb="select"] * {
-    color: #14243a !important;
-}
-
-[data-testid="stMultiSelect"] span {
-    color: #14243a !important;
-}
-
-.stButton button,
-.stFormSubmitButton button,
-.stDownloadButton button,
-.stLinkButton a {
-    background: linear-gradient(100deg, #12a99c, #20c7b5) !important;
-    color: #071827 !important;
-    border: none !important;
-    border-radius: 11px !important;
-    font-family: 'Cairo', sans-serif !important;
-    font-weight: 800 !important;
-    padding: 10px 18px !important;
-    transition: .2s ease;
-}
-
-.stButton button:hover,
-.stFormSubmitButton button:hover,
-.stDownloadButton button:hover {
-    background: #51e1d1 !important;
-    transform: translateY(-2px);
-    box-shadow: 0 5px 18px rgba(32,199,181,.25);
-}
-
-div[data-testid="stForm"] {
-    background: #132238;
-    border: 1px solid #304762;
-    border-radius: 18px;
-    padding: 24px;
-}
-
-div[data-testid="stExpander"] {
-    background: #14243a;
-    border: 1px solid #2a415c;
-    border-radius: 13px;
-}
-
-div[data-testid="stExpander"] summary,
-div[data-testid="stExpander"] summary p {
-    color: #f4f7fb !important;
-    font-weight: 700;
-}
-
-.stTabs [data-baseweb="tab"] {
-    color: #dce6f2 !important;
-    font-weight: 700;
-}
-
-.stTabs [aria-selected="true"] {
-    color: #20c7b5 !important;
-}
-
-[data-testid="stDataFrame"] {
-    border: 1px solid #2b4561;
-    border-radius: 12px;
-}
-
-hr {
-    border-color: #30445e !important;
-}
-
-div[data-testid="stAlert"] {
-    border-radius: 12px;
-}
-
-footer {
-    visibility: hidden;
-}
-
-#MainMenu {
-    visibility: hidden;
-}
-
-.block-container {
-    padding-top: 2rem;
-    padding-bottom: 3rem;
-    max-width: 1450px;
-}
-
+.block-container { padding-top: 1.2rem; }
+h1, h2, h3, p, label, .stMarkdown { direction: rtl; text-align: right; }
 .hero {
-    background: linear-gradient(115deg, #142b43, #123b48);
-    border: 1px solid #2c6470;
-    border-radius: 20px;
-    padding: 28px;
-    margin-bottom: 25px;
+    padding: 24px 28px; border: 1px solid #087f9b; border-radius: 18px;
+    background: linear-gradient(105deg, rgba(4,30,57,.96), rgba(0,126,157,.24));
+    box-shadow: 0 0 25px rgba(0,210,230,.08); margin-bottom: 18px;
 }
-
-.hero h1 {
-    color: white !important;
-    margin-bottom: 8px;
+.hero h1 { margin: 0; font-size: 2.5rem; color: #f3fbff; }
+.hero h1 span { color: #00d5e8; }
+.hero p { color: #c9e7f5; margin-bottom: 0; }
+.metric {
+    border: 1px solid #14517a; border-radius: 14px; padding: 16px;
+    background: linear-gradient(145deg, #0c2848, #07172c);
+    min-height: 110px;
 }
-
-.hero p {
-    color: #b9d9df !important;
-    font-size: 16px;
+.metric .label { color: #b8d5e8; font-size: .92rem; }
+.metric .value { color: #f7fcff; font-size: 2rem; font-weight: 800; }
+.panel {
+    background: rgba(6,26,49,.85); border: 1px solid #164b70;
+    border-radius: 16px; padding: 18px; margin: 10px 0;
 }
-
-.section-card {
-    background: #14243a;
-    border: 1px solid #2b4561;
-    padding: 20px;
-    border-radius: 16px;
-    margin: 10px 0;
+.stButton > button, .stDownloadButton > button {
+    background: linear-gradient(90deg, #00b9d1, #00d7b2);
+    color: #021421; border: 0; border-radius: 10px; font-weight: 800;
+    width: 100%; min-height: 44px;
 }
-
-.result-title {
-    color: #20c7b5;
-    font-size: 25px;
-    font-weight: 800;
-}
-
-.muted {
-    color: #a8b7ca;
-    font-size: 13px;
-}
-
-.footer {
-    text-align: center;
-    color: #8398ad;
-    padding: 25px 0 5px 0;
-}
+div[data-testid="stForm"] { background: rgba(8,34,60,.75); padding: 16px; border: 1px solid #164b70; border-radius: 14px; }
+small, .muted { color: #b7d2e4; }
 </style>
 """, unsafe_allow_html=True)
 
-
-# ---------------- HELPERS ----------------
-
-def get_history_data():
+# ---------- Data helpers ----------
+def load_history():
     rows = get_history()
+    cols = ["ID", "ماركة السيارة", "موديل السيارة", "سنة الصنع", "الأعراض", "التشخيص", "درجة الخطورة", "التاريخ"]
+    return pd.DataFrame(rows, columns=cols) if rows else pd.DataFrame(columns=cols)
 
-    columns = [
-        "رقم التشخيص",
-        "الشركة",
-        "الموديل",
-        "السنة",
-        "الأعراض",
-        "التشخيص",
-        "الخطورة",
-        "التاريخ"
-    ]
+history_df = load_history()
+symptoms_list = get_all_symptoms() or []
 
-    return pd.DataFrame(rows, columns=columns)
-
-
-def get_ranked_results(selected):
-    results = []
-
-    for rule in rules:
-        matched = [
-            symptom for symptom in rule["symptoms"]
-            if symptom in selected
-        ]
-
-        if not matched:
-            continue
-
-        percentage = len(matched) / len(rule["symptoms"]) * 100
-
-        results.append({
-            "diagnosis": rule["fault"],
-            "cause": rule["cause"],
-            "solution": rule["solution"],
-            "severity": rule["severity"],
-            "matched": matched,
-            "percentage": round(percentage, 1)
-        })
-
-    results.sort(
-        key=lambda x: (x["percentage"], len(x["matched"])),
-        reverse=True
-    )
-
-    return results[:3]
-
-
-def severity_color(value):
-    if value == "مرتفعة":
-        return "#ff5b67"
-    if value == "متوسطة":
-        return "#ffb84d"
-    if value == "منخفضة":
-        return "#20c7b5"
-    return "#a8b7ca"
-
-
-def show_result_card(result, number=None):
-    severity = result["severity"]
-    color = severity_color(severity)
-
-    title = result["diagnosis"]
-
-    if number:
-        title = f"{number}. {title}"
-
-    st.markdown(
-        f"""
-        <div class="section-card">
-            <div style="color:#20c7b5;font-size:13px;font-weight:700">
-                نتيجة التشخيص
-            </div>
-            <div class="result-title">{title}</div>
-            <div style="margin-top:12px">
-                <span style="color:#a8b7ca">درجة الخطورة:</span>
-                <span style="color:{color};font-weight:800">{severity}</span>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        st.markdown("**السبب المحتمل**")
-        st.info(result.get("cause", "غير محدد"))
-
-    with col2:
-        st.markdown("**الحل المقترح**")
-        st.success(result["solution"])
-
-
-# ---------------- SIDEBAR ----------------
-
+# ---------- Sidebar ----------
 with st.sidebar:
-    st.markdown(
-        """
-        <div style="text-align:center;padding:12px 0 20px">
-            <div style="font-size:48px">🚗</div>
-            <div style="font-size:25px;font-weight:800;color:#20c7b5">
-                AutoDoctor
-            </div>
-            <div style="color:#a8b7ca;font-size:12px">
-                SMART CAR DIAGNOSIS
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-    st.divider()
-
+    st.markdown("""
+    <div style="text-align:center;padding:12px 0 18px">
+      <div style="font-size:3rem">🚘</div>
+      <div style="font-size:1.8rem;font-weight:800;color:#f4fbff">Auto<span style="color:#00d5e8">Doctor</span></div>
+      <div style="color:#b8d5e8">PRO • Expert Car Diagnosis</div>
+    </div>
+    """, unsafe_allow_html=True)
     page = st.radio(
         "القائمة الرئيسية",
-        [
-            "الرئيسية",
-            "تشخيص الأعطال",
-            "الإحصائيات",
-            "سجل التشخيصات",
-            "قاعدة المعرفة",
-            "نصائح الصيانة"
-        ],
-        label_visibility="visible"
+        ["الرئيسية والتشخيص", "سجل التشخيصات", "الصيانة الوقائية", "عن المشروع"],
+        index=0,
     )
+    st.markdown("---")
+    st.caption("MARIAM'S PROJECT")
+    st.markdown("**AutoDoctor Pro © 2026**")
 
-    st.divider()
+# ---------- Header ----------
+st.markdown("""
+<div class="hero">
+  <h1>🚗 Auto<span>Doctor Pro</span></h1>
+  <p>النظام الخبير الذكي للتشخيص المبدئي لأعطال السيارات — تحليل الأعراض وتقديم الأسباب والحلول المقترحة.</p>
+</div>
+""", unsafe_allow_html=True)
 
-    st.markdown(
-        """
-        <div style="text-align:center;color:#a8b7ca;font-size:12px">
-            MARIAM'S PROJECT
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
+# ---------- Home ----------
+if page == "الرئيسية والتشخيص":
+    total_diagnoses = len(history_df)
+    total_symptoms = len(symptoms_list)
+    high_count = 0
+    if not history_df.empty and "درجة الخطورة" in history_df.columns:
+        high_count = int(history_df["درجة الخطورة"].astype(str).str.contains("عالية|High", case=False, na=False).sum())
 
-    st.link_button("🌐 فتح التطبيق المنشور", APP_URL)
+    m1, m2, m3 = st.columns(3)
+    for col, label, value, emoji in [
+        (m1, "إجمالي التشخيصات", total_diagnoses, "📋"),
+        (m2, "عدد الأعراض المتاحة", total_symptoms, "🚘"),
+        (m3, "حالات الخطورة العالية", high_count, "⚠️"),
+    ]:
+        with col:
+            st.markdown(f'<div class="metric"><div class="label">{emoji} {label}</div><div class="value">{value}</div></div>', unsafe_allow_html=True)
 
-    st.markdown(
-        """
-        <div class="footer">
-            AutoDoctor © 2026
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-
-# ---------------- HOME ----------------
-
-if page == "الرئيسية":
-
-    history = get_history()
-    total = len(history)
-
-    high = sum(1 for row in history if row[6] == "مرتفعة")
-    medium = sum(1 for row in history if row[6] == "متوسطة")
-    low = sum(1 for row in history if row[6] == "منخفضة")
-
-    st.markdown(
-        """
-        <div class="hero">
-            <h1>🚗 AutoDoctor</h1>
-            <p>نظام خبير ذكي لمساعدتك في اكتشاف أعطال السيارات
-            وتحليل الأعراض وتقديم الحلول المقترحة.</p>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-    st.subheader("نظرة عامة على النظام")
-
-    c1, c2, c3, c4 = st.columns(4)
-
-    c1.metric("قواعد المعرفة", len(rules), "قواعد الأعطال")
-    c2.metric("الأعراض المتاحة", len(symptoms), "عرض مختلف")
-    c3.metric("إجمالي التشخيصات", total, "تشخيص محفوظ")
-    c4.metric("خطورة مرتفعة", high, "حالات مسجلة")
-
-    st.divider()
-
-    st.subheader("ابدئي من هنا")
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        st.markdown(
-            """
-            <div class="section-card">
-                <div style="font-size:35px">🔍</div>
-                <h3>تشخيص الأعطال</h3>
-                <p>اختاري أعراض السيارة للحصول على الأعطال المحتملة والحلول.</p>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-        if st.button("ابدئي التشخيص", use_container_width=True):
-            st.session_state["page"] = "تشخيص الأعطال"
-            st.rerun()
-
-    with col2:
-        st.markdown(
-            """
-            <div class="section-card">
-                <div style="font-size:35px">📊</div>
-                <h3>تحليل البيانات</h3>
-                <p>تابعي التشخيصات السابقة والإحصائيات ودرجات الخطورة.</p>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-        if st.button("عرض الإحصائيات", use_container_width=True):
-            st.session_state["page"] = "الإحصائيات"
-            st.rerun()
-
-    st.subheader("آخر التشخيصات")
-
-    if history:
-        df = get_history_data()
-        st.dataframe(
-            df.head(5),
-            use_container_width=True,
-            hide_index=True
-        )
-    else:
-        st.info("لا توجد تشخيصات سابقة حتى الآن.")
-
-
-# ---------------- DIAGNOSIS ----------------
-
-elif page == "تشخيص الأعطال":
-
-    st.markdown(
-        """
-        <div class="hero">
-            <h1>🔍 تشخيص أعطال السيارات</h1>
-            <p>أدخلي بيانات السيارة واختاري الأعراض الظاهرة للحصول على تشخيص مبدئي.</p>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
+    st.markdown("### 🔧 تشخيص عطل السيارة")
     with st.form("diagnosis_form"):
-
-        st.subheader("بيانات السيارة")
-
         c1, c2, c3 = st.columns(3)
-
         with c1:
-            car_make = st.text_input(
-                "الشركة المصنعة",
-                placeholder="Toyota"
-            )
-
+            car_make = st.selectbox("ماركة السيارة", ["Toyota", "Hyundai", "BMW", "Mercedes", "Kia", "Nissan", "Chevrolet", "Other"])
         with c2:
-            car_model = st.text_input(
-                "موديل السيارة",
-                placeholder="Corolla"
-            )
-
+            car_model = st.text_input("موديل السيارة", placeholder="مثال: Corolla")
         with c3:
-            car_year = st.text_input(
-                "سنة الصنع",
-                placeholder="2018"
-            )
+            car_year = st.number_input("سنة الصنع", min_value=1980, max_value=date.today().year, value=2020, step=1)
 
-        st.divider()
-
-        st.subheader("الأعراض")
-
-        selected_symptoms = st.multiselect(
-            "اختاري كل الأعراض التي تلاحظينها",
-            options=symptoms,
-            help="يمكن اختيار أكثر من عرض."
-        )
-
-        submitted = st.form_submit_button(
-            "🔍 تشخيص العطل الآن",
-            use_container_width=True
-        )
+        selected_symptoms = st.multiselect("اختاري الأعراض التي تظهر على السيارة", symptoms_list, placeholder="حددي عرضًا واحدًا أو أكثر...")
+        submitted = st.form_submit_button("🔍 تشخيص العطل الآن")
 
     if submitted:
-
         if not selected_symptoms:
             st.warning("من فضلك اختاري عرضًا واحدًا على الأقل.")
-
         else:
             result, score = diagnose(selected_symptoms)
+            if result:
+                save_diagnosis(car_make, car_model, int(car_year), selected_symptoms, result)
+                st.session_state["last_result"] = {
+                    "car_make": car_make, "car_model": car_model, "car_year": int(car_year),
+                    "symptoms": selected_symptoms, "result": result, "score": score,
+                }
+                st.success("تم حفظ التشخيص في سجل التشخيصات.")
+            else:
+                st.info("لم يتم العثور على تشخيص مطابق بشكل كافٍ. جرّبي اختيار أعراض إضافية.")
 
-            save_diagnosis(
-                car_make,
-                car_model,
-                car_year,
-                selected_symptoms,
-                result
-            )
+    last = st.session_state.get("last_result")
+    if last:
+        result = last["result"]
+        score = last.get("score", 0)
+        diagnosis = result.get("diagnosis", "تشخيص غير محدد")
+        cause = result.get("cause", "لم يتم تحديد السبب")
+        solution = result.get("solution", "يرجى مراجعة فني متخصص")
+        severity = result.get("severity", "متوسطة")
+        st.markdown("### 📊 نتيجة التشخيص")
+        r1, r2, r3 = st.columns(3)
+        with r1:
+            st.markdown(f'<div class="metric"><div class="label">🩺 التشخيص المحتمل</div><div class="value" style="font-size:1.25rem">{diagnosis}</div></div>', unsafe_allow_html=True)
+        with r2:
+            st.markdown(f'<div class="metric"><div class="label">🛠️ السبب المحتمل</div><div style="font-size:1.05rem;font-weight:700">{cause}</div></div>', unsafe_allow_html=True)
+        with r3:
+            st.markdown(f'<div class="metric"><div class="label">🚨 درجة الخطورة</div><div class="value" style="font-size:1.35rem">{severity}</div></div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="panel"><h3>💡 الحل المقترح</h3><p>{solution}</p><hr><p><b>نسبة تطابق الأعراض:</b> {score}%</p><p class="muted">هذا تشخيص مبدئي للمساعدة فقط، ويجب تأكيده لدى فني سيارات متخصص.</p></div>', unsafe_allow_html=True)
+        st.markdown("**الأعراض التي تم اختيارها:**")
+        st.write("، ".join(last["symptoms"]))
 
-            ranked_results = get_ranked_results(selected_symptoms)
-
-            st.session_state["last_diagnosis"] = {
-                "car_make": car_make,
-                "car_model": car_model,
-                "car_year": car_year,
-                "selected_symptoms": selected_symptoms,
-                "result": result,
-                "score": score,
-                "ranked_results": ranked_results,
-                "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            }
-
-            st.success("تم التشخيص وحفظ النتيجة بنجاح!")
-
-    if "last_diagnosis" in st.session_state:
-
-        data = st.session_state["last_diagnosis"]
-        result = data["result"]
-
-        st.divider()
-        st.subheader("📋 تقرير التشخيص")
-
-        show_result_card(result)
-
-        st.markdown("**الأعراض التي تم اختيارها**")
-
-        for symptom in data["selected_symptoms"]:
-            st.markdown(f"- {symptom}")
-
-        if result["severity"] == "مرتفعة":
-            st.error(
-                "تنبيه: قد تكون المشكلة خطيرة. "
-                "أوقفي استخدام السيارة إذا كان ذلك آمنًا واطلبي فحصًا متخصصًا."
-            )
-        else:
-            st.info(
-                "هذا التشخيص مبدئي ويحتاج إلى تأكيد بالفحص الفني."
-            )
-
-        st.divider()
-        st.subheader("🔎 احتمالات الأعطال الأخرى")
-
-        if data["ranked_results"]:
-
-            for index, item in enumerate(
-                data["ranked_results"],
-                start=1
-            ):
-                with st.expander(
-                    f"{index}. {item['diagnosis']} — {item['percentage']}% تطابق"
-                ):
-                    show_result_card(item)
-                    st.progress(item["percentage"] / 100)
-                    st.caption(
-                        "الأعراض المتطابقة: "
-                        + "، ".join(item["matched"])
-                    )
-
-        report = f"""
-AUTODOCTOR - CAR DIAGNOSIS REPORT
-=================================
-
-بيانات السيارة
-الشركة: {data['car_make']}
-الموديل: {data['car_model']}
-سنة الصنع: {data['car_year']}
-
-الأعراض:
-{chr(10).join(data['selected_symptoms'])}
-
-التشخيص:
-{result['diagnosis']}
-
-السبب:
-{result.get('cause', 'غير محدد')}
-
-الحل:
-{result['solution']}
-
-درجة الخطورة:
-{result['severity']}
-
-تاريخ التقرير:
-{data['date']}
-
-هذا تشخيص مبدئي تعليمي وليس بديلًا عن الفحص الفني.
-"""
-
-        st.download_button(
-            "📥 تحميل تقرير التشخيص",
-            data="\ufeff" + report,
-            file_name="AutoDoctor_Report.txt",
-            mime="text/plain",
-            use_container_width=True
-        )
-
-
-# ---------------- STATISTICS ----------------
-
-elif page == "الإحصائيات":
-
-    st.markdown(
-        """
-        <div class="hero">
-            <h1>📊 لوحة الإحصائيات</h1>
-            <p>تحليل بيانات التشخيصات المسجلة في النظام.</p>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-    history = get_history()
-
-    high = sum(1 for row in history if row[6] == "مرتفعة")
-    medium = sum(1 for row in history if row[6] == "متوسطة")
-    low = sum(1 for row in history if row[6] == "منخفضة")
-
-    c1, c2, c3, c4 = st.columns(4)
-
-    c1.metric("كل التشخيصات", len(history))
-    c2.metric("مرتفعة الخطورة", high)
-    c3.metric("متوسطة الخطورة", medium)
-    c4.metric("منخفضة الخطورة", low)
-
-    if history:
-
-        st.divider()
-        st.subheader("توزيع درجات الخطورة")
-
-        chart_df = pd.DataFrame({
-            "درجة الخطورة": ["مرتفعة", "متوسطة", "منخفضة"],
-            "عدد الحالات": [high, medium, low]
-        })
-
-        st.bar_chart(
-            chart_df,
-            x="درجة الخطورة",
-            y="عدد الحالات"
-        )
-
-        st.subheader("التشخيصات الأخيرة")
-
-        df = get_history_data()
-        st.dataframe(df, use_container_width=True, hide_index=True)
-
-    else:
-        st.info("لا توجد بيانات كافية لعرض الإحصائيات.")
-
-
-# ---------------- HISTORY ----------------
-
+# ---------- History ----------
 elif page == "سجل التشخيصات":
-
-    st.markdown(
-        """
-        <div class="hero">
-            <h1>🗂️ سجل التشخيصات</h1>
-            <p>عرض وبحث وتحميل جميع التشخيصات المحفوظة.</p>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-    df = get_history_data()
-
-    if not df.empty:
-
-        search = st.text_input(
-            "🔎 البحث في السجل",
-            placeholder="اكتبي اسم السيارة أو العطل..."
-        )
-
-        if search:
-            mask = df.astype(str).apply(
-                lambda col: col.str.contains(
-                    search,
-                    case=False,
-                    na=False
-                )
-            ).any(axis=1)
-
-            filtered_df = df[mask]
-        else:
-            filtered_df = df
-
-        st.metric("عدد النتائج", len(filtered_df))
-
-        st.dataframe(
-            filtered_df,
-            use_container_width=True,
-            hide_index=True
-        )
-
-        csv_buffer = io.StringIO()
-        writer = csv.writer(csv_buffer)
-
-        writer.writerow(df.columns.tolist())
-        writer.writerows(filtered_df.values.tolist())
-
-        st.download_button(
-            "📥 تحميل السجل بصيغة CSV",
-            data="\ufeff" + csv_buffer.getvalue(),
-            file_name="AutoDoctor_History.csv",
-            mime="text/csv",
-            use_container_width=True
-        )
-
-    else:
+    st.markdown("### 📚 سجل التشخيصات السابقة")
+    if history_df.empty:
         st.info("لا توجد تشخيصات محفوظة حتى الآن.")
+    else:
+        search = st.text_input("🔎 البحث باسم السيارة أو التشخيص")
+        filtered = history_df.copy()
+        if search:
+            mask = filtered.astype(str).apply(lambda col: col.str.contains(search, case=False, na=False)).any(axis=1)
+            filtered = filtered[mask]
+        st.dataframe(filtered, use_container_width=True, hide_index=True)
+        st.download_button("⬇️ تنزيل السجل بصيغة CSV", filtered.to_csv(index=False).encode("utf-8-sig"), "AutoDoctor_History.csv", "text/csv")
+        st.markdown("### 📈 أكثر التشخيصات تكرارًا")
+        if "التشخيص" in filtered.columns and not filtered.empty:
+            counts = filtered["التشخيص"].value_counts()
+            st.bar_chart(counts)
 
-
-# ---------------- KNOWLEDGE BASE ----------------
-
-elif page == "قاعدة المعرفة":
-
-    st.markdown(
-        """
-        <div class="hero">
-            <h1>🧠 قاعدة المعرفة</h1>
-            <p>مجموعة القواعد التي يعتمد عليها النظام في تشخيص الأعطال.</p>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-    selected_severity = st.selectbox(
-        "تصفية حسب درجة الخطورة",
-        ["الكل", "مرتفعة", "متوسطة", "منخفضة"]
-    )
-
-    search_fault = st.text_input(
-        "البحث عن عطل",
-        placeholder="اكتبي اسم العطل..."
-    )
-
-    visible_rules = rules
-
-    if selected_severity != "الكل":
-        visible_rules = [
-            rule for rule in visible_rules
-            if rule["severity"] == selected_severity
-        ]
-
-    if search_fault:
-        visible_rules = [
-            rule for rule in visible_rules
-            if search_fault.lower() in rule["fault"].lower()
-        ]
-
-    st.write(f"عدد القواعد: {len(visible_rules)}")
-
-    for index, rule in enumerate(visible_rules, start=1):
-
-        with st.expander(
-            f"{index}. {rule['fault']} | {rule['severity']}"
-        ):
-
-            st.markdown("**الأعراض المرتبطة**")
-
-            for symptom in rule["symptoms"]:
-                st.write("• " + symptom)
-
-            st.markdown("**السبب المحتمل**")
-            st.info(rule["cause"])
-
-            st.markdown("**الحل المقترح**")
-            st.success(rule["solution"])
-
-
-# ---------------- MAINTENANCE ----------------
-
-elif page == "نصائح الصيانة":
-
-    st.markdown(
-        """
-        <div class="hero">
-            <h1>🛠️ نصائح الصيانة</h1>
-            <p>إرشادات عامة تساعدك على الاهتمام بسيارتك.</p>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
+# ---------- Preventive maintenance ----------
+elif page == "الصيانة الوقائية":
+    st.markdown("### 🧰 الصيانة الوقائية")
+    st.write("إرشادات عامة للمساعدة في الحفاظ على السيارة. راجعي دليل السيارة لتحديد المواعيد المناسبة حسب الموديل والاستخدام.")
     tips = [
-        (
-            "🔋 البطارية",
-            "افحصي أقطاب البطارية والتوصيلات وتابعي حالة الشحن."
-        ),
-        (
-            "🌡️ نظام التبريد",
-            "راقبي مستوى سائل التبريد، ولا تفتحي غطاء الردياتير والمحرك ساخن."
-        ),
-        (
-            "🛑 الفرامل",
-            "افحصي الفرامل فورًا عند ملاحظة ضعف في الأداء أو سماع صوت غير طبيعي."
-        ),
-        (
-            "⚙️ المحرك",
-            "تابعي الأصوات والاهتزازات غير المعتادة ولا تتجاهليها."
-        ),
-        (
-            "🛞 الإطارات",
-            "راجعي ضغط الهواء وحالة الإطارات بصورة منتظمة."
-        ),
-        (
-            "🛢️ زيت المحرك",
-            "التزمي بجدول تغيير الزيت الموصى به من الشركة المصنعة."
-        )
+        ("🛢️ زيت المحرك", "افحصي مستوى الزيت بانتظام، وغيّريه وفق جدول الشركة المصنّعة."),
+        ("🌬️ فلتر الهواء", "افحصي الفلتر دوريًا واستبدليه إذا كان متسخًا أو حسب توصيات الشركة."),
+        ("🛑 الفرامل", "راقبي أي صوت غير معتاد أو تغير في أداء الفرامل، واطلبي فحصًا متخصصًا فورًا."),
+        ("🔋 البطارية", "افحصي أقطاب البطارية وتابعي علامات ضعف التشغيل."),
+        ("🌡️ نظام التبريد", "تابعي مؤشر الحرارة ومستوى سائل التبريد، ولا تفتحي غطاء الردياتير وهو ساخن."),
+        ("🛞 الإطارات", "افحصي ضغط الهواء وحالة الإطارات بانتظام."),
     ]
+    for title, desc in tips:
+        st.markdown(f'<div class="panel"><h3>{title}</h3><p>{desc}</p></div>', unsafe_allow_html=True)
 
-    for title, description in tips:
-        with st.expander(title):
-            st.write(description)
-
-    st.info(
-        "هذه النصائح للتوعية العامة ولا تغني عن الصيانة والفحص المتخصص."
-    )
-
-
-# ---------------- FOOTER ----------------
-
-st.markdown(
-    """
-    <div class="footer">
-        <div style="font-size:20px;color:#20c7b5;font-weight:800">
-            🚗 AutoDoctor
-        </div>
-        Smart Car Diagnosis System
-        <br>
-        Designed by Mariam | © 2026
+# ---------- About ----------
+else:
+    st.markdown("### ℹ️ عن AutoDoctor Pro")
+    st.markdown("""
+    <div class="panel">
+    <p><b>AutoDoctor Pro</b> هو نموذج نظام خبير تعليمي لتشخيص أعطال السيارات مبدئيًا اعتمادًا على الأعراض المدخلة وقاعدة المعرفة.</p>
+    <h3>أهداف المشروع</h3>
+    <ul>
+      <li>مساعدة المستخدم على فهم الأسباب المحتملة للعطل.</li>
+      <li>عرض حلول أولية وإرشادات آمنة.</li>
+      <li>حفظ التشخيصات السابقة وتحليلها.</li>
+      <li>توضيح تطبيق قواعد النظام الخبير في مجال السيارات.</li>
+    </ul>
+    <h3>التقنيات المستخدمة</h3>
+    <p>Python • Streamlit • SQLite • Expert System / Rule-Based Inference</p>
+    <p class="muted">النظام لا يغني عن الفحص الفعلي لدى فني متخصص.</p>
     </div>
-    """,
-    unsafe_allow_html=True
-)
+    """, unsafe_allow_html=True)
